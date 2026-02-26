@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Çekiliş Aracı</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { width:100%; height:100%; overflow:hidden; background:#0d0820;
+            font-family:'Segoe UI', system-ui, sans-serif; color:#fff; }
+        #root { width:100%; height:100%; }
+
+        @keyframes node-pulse {
+            0%,100% { transform:scale(1); opacity:.15; }
+            50%      { transform:scale(1.7); opacity:.55; }
+        }
+        @keyframes synapse-fire {
+            0%,100% { opacity:.7; }
+            50%     { opacity:1; transform:scale(2.2); }
+        }
+        @keyframes zap {
+            0%   { transform:scaleX(0); opacity:1; }
+            100% { transform:scaleX(1); opacity:0; }
+        }
+        @keyframes insight-reveal {
+            0%   { transform:scale(.35) translateY(70px); opacity:0; filter:blur(14px); }
+            60%  { transform:scale(1.09) translateY(-8px); opacity:1; filter:blur(0); }
+            100% { transform:scale(1) translateY(0); opacity:1; }
+        }
+        @keyframes fadeUp {
+            from { opacity:0; transform:translateY(14px); }
+            to   { opacity:1; transform:translateY(0); }
+        }
+        @keyframes neuron-explode {
+            0%   { transform:translate(0,0) scale(0); opacity:1; }
+            100% { transform:translate(var(--tx),var(--ty)) scale(var(--s)); opacity:0; }
+        }
+        @keyframes winner-glow {
+            0%,100% { text-shadow:0 0 40px rgba(255,255,255,.55),0 0 80px rgba(129,140,248,.35); }
+            50%     { text-shadow:0 0 80px rgba(255,255,255,.9),0 0 160px rgba(129,140,248,.65); }
+        }
+        @keyframes scan-pulse { 0%,100%{opacity:.4;} 50%{opacity:1;} }
+        @keyframes badge-pop {
+            0%  { transform:scale(0); opacity:0; }
+            70% { transform:scale(1.15); opacity:1; }
+            100%{ transform:scale(1); opacity:1; }
+        }
+        @keyframes progress-fill { from{width:0%} to{width:100%} }
+
+        .np  { animation:node-pulse linear infinite; }
+        .sf  { animation:synapse-fire .15s linear infinite; }
+        .zap { animation:zap .1s ease-out forwards; }
+        .ir  { animation:insight-reveal .7s cubic-bezier(.175,.885,.32,1.275) forwards; }
+        .fu  { animation:fadeUp .45s ease-out forwards; }
+        .ne  { animation:neuron-explode 2.5s cubic-bezier(.25,1,.5,1) forwards; }
+        .wg  { animation:winner-glow 2s ease-in-out infinite; }
+        .sp  { animation:scan-pulse 1s ease-in-out infinite; }
+        .bp  { animation:badge-pop .4s cubic-bezier(.175,.885,.32,1.275) forwards; }
+
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; }
+        input::placeholder { color:rgba(255,255,255,.28); }
+        ::-webkit-scrollbar { width:4px; }
+        ::-webkit-scrollbar-thumb { background:rgba(129,140,248,.3); border-radius:2px; }
+        .prize-list { max-height:220px; overflow-y:auto; width:100%; }
+        .progress-bar { height:3px; background:rgba(129,140,248,.2); border-radius:2px; overflow:hidden; width:100%; margin-top:1rem; }
+        .progress-fill { height:100%; background:linear-gradient(to right,#818cf8,#fbbf24); border-radius:2px; animation:progress-fill 4s linear forwards; }
+
+        /* input focus glow via CSS — titreşimi önler */
+        input:focus { border-color:rgba(129,140,248,.6) !important; }
+        input[data-gold]:focus { border-color:rgba(251,191,36,.6) !important; }
+    </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useMemo, useCallback, memo } = React;
+
+/* ══════════════════════════════════════
+   ARKA PLAN — memo ile sadece isScanning
+   değişince render edilir, input yazmak
+   arka planı yeniden çizmez → titreme yok
+══════════════════════════════════════ */
+const Background = memo(({ isScanning }) => {
+    const nodes = useMemo(() =>
+        Array.from({ length: 80 }, (_, i) => ({
+            id: i,
+            left: Math.random() * 100,
+            top:  Math.random() * 100,
+            size: Math.random() * 4 + 2,
+            gold: Math.random() > 0.5,
+            delay: Math.random() * 3,
+            dur:   Math.random() * 4 + 2,
+        })), []);
+
+    return (
+        <div style={{ position:'fixed', inset:0, pointerEvents:'none', zIndex:0, overflow:'hidden' }}>
+            <div style={{ position:'absolute', inset:0,
+                background:'linear-gradient(135deg,#0d0820 0%,#130b29 55%,#1c0e00 100%)' }} />
+            <div style={{ position:'absolute', inset:0,
+                background:'radial-gradient(circle at 75% 55%, rgba(251,191,36,.11) 0%, transparent 44%)' }} />
+            {nodes.map(n => (
+                <div key={n.id} style={{ position:'absolute', left:n.left+'%', top:n.top+'%' }}>
+                    <div className={isScanning ? 'sf' : 'np'}
+                        style={{ width:n.size+'px', height:n.size+'px', borderRadius:'50%',
+                            background:n.gold?'#fbbf24':'#818cf8',
+                            boxShadow:n.gold?'0 0 10px #fbbf24':'0 0 8px #818cf8',
+                            animationDelay:isScanning?'0s':n.delay+'s',
+                            animationDuration:isScanning?'0.13s':n.dur+'s' }} />
+                    {isScanning && Math.random() > 0.65 && (
+                        <div className="zap" style={{ position:'absolute', top:0, left:0, height:'1px',
+                            width:Math.random()*140+50+'px',
+                            background:n.gold?'linear-gradient(to right,#fbbf24,transparent)':'linear-gradient(to right,#818cf8,transparent)',
+                            transformOrigin:'left', transform:`rotate(${Math.random()*360}deg)` }} />
+                    )}
+                </div>
+            ))}
+        </div>
+    );
+});
+
+/* ══════════════════════════════════════
+   KONFETİ
+══════════════════════════════════════ */
+const Confetti = memo(() => {
+    const pts = useMemo(() => Array.from({length:140},(_,i)=>({
+        id:i, tx:(Math.random()-.5)*2200, ty:(Math.random()-.5)*1400,
+        s:Math.random()*2.5+1, color:Math.random()>.5?'#fbbf24':'#818cf8',
+        delay:Math.random()*.25
+    })),[]);
+    return (
+        <div style={{ position:'fixed', inset:0, pointerEvents:'none', zIndex:50,
+            display:'flex', alignItems:'center', justifyContent:'center' }}>
+            {pts.map(p => (
+                <div key={p.id} className="ne" style={{
+                    position:'absolute', width:'7px', height:'7px', borderRadius:'50%',
+                    backgroundColor:p.color, boxShadow:`0 0 14px ${p.color}`,
+                    animationDelay:p.delay+'s',
+                    '--tx':p.tx+'px', '--ty':p.ty+'px', '--s':p.s }} />
+            ))}
+        </div>
+    );
+});
+
+/* ══════════════════════════════════════
+   TAM EKRAN BUTONU — memo
+══════════════════════════════════════ */
+const FSButton = memo(() => {
+    const [fs, setFs] = useState(false);
+    useEffect(() => {
+        const fn = () => setFs(!!document.fullscreenElement);
+        document.addEventListener('fullscreenchange', fn);
+        return () => document.removeEventListener('fullscreenchange', fn);
+    }, []);
+    const toggle = () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+        else document.exitFullscreen?.();
+    };
+    return (
+        <div style={{ position:'fixed', top:'1.2rem', right:'1.2rem', zIndex:99 }}>
+            <button onClick={toggle} style={{ background:'rgba(13,8,32,.92)',
+                border:'1px solid rgba(255,255,255,.1)', color:'rgba(255,255,255,.65)',
+                padding:'.55rem 1rem', borderRadius:'.6rem', fontSize:'.74rem',
+                fontWeight:700, letterSpacing:'.1em', cursor:'pointer',
+                display:'flex', alignItems:'center', gap:'.4rem', textTransform:'uppercase' }}>
+                {fs
+                    ? <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>Küçült</>
+                    : <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>Tam Ekran</>
+                }
+            </button>
+        </div>
+    );
+});
+
+/* ══════════════════════════════════════
+   ANA UYGULAMA
+══════════════════════════════════════ */
+function App() {
+    const [screen, setScreen]             = useState('setup');
+
+    /* Kurulum state — sadece kurulum ekranında değişir */
+    const [eventTitle, setEventTitle]     = useState('');
+    const [eventSub, setEventSub]         = useState('');
+    const [participantCount, setParticipantCount] = useState('');
+    const [prizes, setPrizes]             = useState([{ id: 1, name: '' }]);
+
+    /* Çekiliş state */
+    const [currentPrizeIdx, setCurrentPrizeIdx] = useState(0);
+    const [items, setItems]               = useState([]);
+    const [scanStatus, setScanStatus]     = useState('idle'); // idle | scanning | done
+    const [currentMind, setCurrentMind]   = useState('');
+    const [winner, setWinner]             = useState(null);
+    const [confetti, setConfetti]         = useState(false);
+    const [winners, setWinners]           = useState([]);
+
+    const audioRef = useRef(null);
+    const intervalRef = useRef(null);
+
+    /* Ses — useCallback ile stable referans */
+    const getCtx = useCallback(() => {
+        if (!audioRef.current) audioRef.current = new (window.AudioContext||window.webkitAudioContext)();
+        if (audioRef.current.state === 'suspended') audioRef.current.resume();
+        return audioRef.current;
+    }, []);
+
+    const playZap = useCallback((ctx) => {
+        const t=ctx.currentTime, o=ctx.createOscillator(), g=ctx.createGain();
+        o.type='sawtooth'; o.frequency.setValueAtTime(300+Math.random()*800,t);
+        o.frequency.exponentialRampToValueAtTime(100,t+.1);
+        g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.05,t+.02);
+        g.gain.exponentialRampToValueAtTime(.01,t+.1);
+        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+.1);
+    }, []);
+
+    const playEpiphany = useCallback((ctx) => {
+        const t=ctx.currentTime;
+        const sub=ctx.createOscillator(), sg=ctx.createGain();
+        sub.type='sine'; sub.frequency.setValueAtTime(50,t);
+        sub.frequency.exponentialRampToValueAtTime(20,t+2);
+        sg.gain.setValueAtTime(.8,t); sg.gain.exponentialRampToValueAtTime(.01,t+2);
+        sub.connect(sg); sg.connect(ctx.destination); sub.start(t); sub.stop(t+2);
+        [329.63,415.30,493.88,659.25].forEach(freq => {
+            const o=ctx.createOscillator(), g=ctx.createGain();
+            o.type='sine'; o.frequency.setValueAtTime(freq,t);
+            g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.3,t+.1);
+            g.gain.exponentialRampToValueAtTime(.01,t+3);
+            o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+3);
+        });
+    }, []);
+
+    /* Ödül listesi — useCallback */
+    const addPrize    = useCallback(() => setPrizes(p => [...p, { id: Date.now(), name: '' }]), []);
+    const removePrize = useCallback((id) => setPrizes(p => p.filter(x => x.id !== id)), []);
+    const updatePrize = useCallback((id, val) => setPrizes(p => p.map(x => x.id===id ? {...x, name:val} : x)), []);
+
+    const validPrizes = useMemo(() => prizes.filter(p => p.name.trim()), [prizes]);
+
+    /* Kurulum → çekiliş */
+    const startSetup = useCallback(() => {
+        const count = parseInt(participantCount);
+        if (!count || count < 2 || !validPrizes.length) return;
+        setItems(Array.from({length:count},(_,i)=>`${i+1}`));
+        setCurrentPrizeIdx(0);
+        setWinners([]);
+        setScanStatus('idle');
+        setWinner(null);
+        setConfetti(false);
+        setScreen('draw');
+    }, [participantCount, validPrizes]);
+
+    /* Çekilişi başlat */
+    const startDraw = useCallback(() => {
+        if (scanStatus === 'scanning') return;
+        const ctx = getCtx();
+        setScanStatus('scanning');
+        setWinner(null);
+        setConfetti(false);
+
+        const snapshot = items.slice(); // stable copy
+        intervalRef.current = setInterval(() => {
+            setCurrentMind(snapshot[Math.floor(Math.random()*snapshot.length)]);
+            if (Math.random() > .4) playZap(ctx);
+        }, 60);
+
+        setTimeout(() => {
+            clearInterval(intervalRef.current);
+            const w = snapshot[Math.floor(Math.random()*snapshot.length)];
+            setWinner(w);
+            setScanStatus('done');
+            playEpiphany(ctx);
+            setConfetti(true);
+            setWinners(prev => [...prev, {
+                prize: validPrizes[currentPrizeIdx]?.name || '?',
+                number: w
+            }]);
+            setTimeout(() => setConfetti(false), 5000);
+        }, 4000);
+    }, [scanStatus, items, validPrizes, currentPrizeIdx, getCtx, playZap, playEpiphany]);
+
+    /* Aynı ödülü tekrar çek */
+    const redraw = useCallback(() => {
+        setScanStatus('idle');
+        setWinner(null);
+        setConfetti(false);
+        // Son winner kaydını çıkar
+        setWinners(prev => prev.slice(0, -1));
+    }, []);
+
+    /* Sıradaki ödüle geç */
+    const nextPrize = useCallback(() => {
+        const nextIdx = currentPrizeIdx + 1;
+        if (nextIdx >= validPrizes.length) {
+            setCurrentPrizeIdx(0);
+            setWinners([]);
+            setScanStatus('idle');
+            setWinner(null);
+            setConfetti(false);
+        } else {
+            setCurrentPrizeIdx(nextIdx);
+            setScanStatus('idle');
+            setWinner(null);
+            setConfetti(false);
+        }
+    }, [currentPrizeIdx, validPrizes.length]);
+
+    const currentPrizeName = validPrizes[currentPrizeIdx]?.name || '';
+    const isLastPrize      = currentPrizeIdx >= validPrizes.length - 1;
+    const canStart         = !!participantCount && parseInt(participantCount) >= 2 && validPrizes.length > 0;
+
+    /* ── ORTAK SAYFA KAPSAYICI ── */
+    const Page = ({ children, scanning=false }) => (
+        <div style={{ width:'100%', minHeight:'100vh', display:'flex', flexDirection:'column',
+            alignItems:'center', justifyContent:'center', padding:'1.5rem',
+            position:'relative', overflowY:'auto' }}>
+            <Background isScanning={scanning} />
+            {confetti && <Confetti />}
+            <FSButton />
+            {children}
+        </div>
+    );
+
+    /* ══════════════════════════════
+       EKRAN 1 — KURULUM
+    ══════════════════════════════ */
+    if (screen === 'setup') {
+        const inputStyle = { width:'100%', background:'rgba(0,0,0,.45)',
+            border:'1px solid rgba(255,255,255,.15)', padding:'.8rem 1rem',
+            borderRadius:'.75rem', color:'#fff', fontSize:'1rem', outline:'none', transition:'border-color .2s' };
+        const prizeInputStyle = { flex:1, background:'rgba(0,0,0,.4)',
+            border:'1px solid rgba(255,255,255,.15)', padding:'.65rem .9rem',
+            borderRadius:'.65rem', color:'#fff', fontSize:'.95rem', outline:'none', transition:'border-color .2s' };
+
+        return (
+            <Page>
+                <div className="fu" style={{ zIndex:20, width:'100%', maxWidth:'680px',
+                    display:'flex', flexDirection:'column', gap:'1.8rem' }}>
+
+                    <div style={{ textAlign:'center' }}>
+                        <div style={{ fontSize:'clamp(2rem,6vw,3.5rem)', fontWeight:900, letterSpacing:'-.02em',
+                            background:'linear-gradient(135deg,#818cf8,#fbbf24)',
+                            WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent', marginBottom:'.3rem' }}>
+                            ✦ ÇEKİLİŞ ARACI
+                        </div>
+                        <div style={{ color:'rgba(255,255,255,.4)', fontSize:'.82rem', letterSpacing:'.15em', textTransform:'uppercase' }}>
+                            Etkinliğini ayarla ve başlat
+                        </div>
+                    </div>
+
+                    <div style={{ background:'rgba(13,8,32,.9)', border:'1px solid rgba(129,140,248,.2)',
+                        borderRadius:'1.5rem', padding:'2rem', display:'flex', flexDirection:'column', gap:'1.2rem',
+                        boxShadow:'0 16px 50px rgba(0,0,0,.7)' }}>
+
+                        <div>
+                            <label style={{ fontSize:'.75rem', color:'rgba(255,255,255,.4)', textTransform:'uppercase',
+                                letterSpacing:'.15em', display:'block', marginBottom:'.5rem' }}>
+                                Etkinlik Adı <span style={{color:'rgba(255,255,255,.2)'}}>( opsiyonel )</span>
+                            </label>
+                            <input autoFocus tabIndex={1}
+                                value={eventTitle} onChange={e => setEventTitle(e.target.value)}
+                                onKeyDown={e => e.key==='Enter' && document.querySelector('[data-f="sub"]')?.focus()}
+                                placeholder="Örn: BEYİN'26 Kariyer Zirvesi"
+                                style={inputStyle} />
+                        </div>
+
+                        <div>
+                            <label style={{ fontSize:'.75rem', color:'rgba(255,255,255,.4)', textTransform:'uppercase',
+                                letterSpacing:'.15em', display:'block', marginBottom:'.5rem' }}>
+                                Alt Başlık <span style={{color:'rgba(255,255,255,.2)'}}>( opsiyonel )</span>
+                            </label>
+                            <input data-f="sub" tabIndex={2}
+                                value={eventSub} onChange={e => setEventSub(e.target.value)}
+                                onKeyDown={e => e.key==='Enter' && document.querySelector('[data-f="count"]')?.focus()}
+                                placeholder="Örn: Yeditepe Üniversitesi • 28 Şubat"
+                                style={inputStyle} />
+                        </div>
+
+                        <div>
+                            <label style={{ fontSize:'.75rem', color:'rgba(255,255,255,.4)', textTransform:'uppercase',
+                                letterSpacing:'.15em', display:'block', marginBottom:'.5rem' }}>
+                                Katılımcı Sayısı <span style={{color:'#fbbf24'}}>*</span>
+                            </label>
+                            <input data-f="count" data-gold tabIndex={3} type="number"
+                                value={participantCount} onChange={e => setParticipantCount(e.target.value)}
+                                onKeyDown={e => e.key==='Enter' && document.querySelector('[data-f="prize-0"]')?.focus()}
+                                placeholder="Örn: 150"
+                                style={{...inputStyle, textAlign:'center'}} />
+                        </div>
+
+                        <div>
+                            <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'.6rem' }}>
+                                <label style={{ fontSize:'.75rem', color:'rgba(255,255,255,.4)', textTransform:'uppercase', letterSpacing:'.15em' }}>
+                                    Ödüller <span style={{color:'#fbbf24'}}>*</span>
+                                    <span style={{color:'rgba(255,255,255,.25)', marginLeft:'.4rem'}}>({validPrizes.length} ödül)</span>
+                                </label>
+                                <button onClick={addPrize} style={{ background:'rgba(129,140,248,.12)',
+                                    border:'1px solid rgba(129,140,248,.3)', color:'#818cf8',
+                                    padding:'.3rem .8rem', borderRadius:'.5rem', fontSize:'.8rem',
+                                    fontWeight:700, cursor:'pointer' }}>+ EKLE</button>
+                            </div>
+                            <div className="prize-list" style={{ display:'flex', flexDirection:'column', gap:'.5rem' }}>
+                                {prizes.map((p, idx) => (
+                                    <div key={p.id} style={{ display:'flex', gap:'.5rem', alignItems:'center' }}>
+                                        <div style={{ width:'24px', height:'24px', borderRadius:'50%', flexShrink:0,
+                                            background:'rgba(251,191,36,.15)', border:'1px solid rgba(251,191,36,.3)',
+                                            display:'flex', alignItems:'center', justifyContent:'center',
+                                            fontSize:'.7rem', color:'#fbbf24', fontWeight:700 }}>
+                                            {idx+1}
+                                        </div>
+                                        <input data-f={`prize-${idx}`} data-gold tabIndex={4+idx}
+                                            value={p.name} onChange={e => updatePrize(p.id, e.target.value)}
+                                            onKeyDown={e => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    const nxt = document.querySelector(`[data-f="prize-${idx+1}"]`);
+                                                    if (nxt) nxt.focus();
+                                                    else { addPrize(); setTimeout(() => document.querySelector(`[data-f="prize-${idx+1}"]`)?.focus(), 50); }
+                                                }
+                                            }}
+                                            placeholder={`${idx+1}. ödül`}
+                                            style={prizeInputStyle} />
+                                        {prizes.length > 1 && (
+                                            <button onClick={() => removePrize(p.id)}
+                                                style={{ background:'rgba(255,80,80,.08)', border:'1px solid rgba(255,80,80,.2)',
+                                                    color:'rgba(255,100,100,.7)', width:'32px', height:'32px',
+                                                    borderRadius:'.5rem', cursor:'pointer', fontSize:'1rem',
+                                                    flexShrink:0, display:'flex', alignItems:'center', justifyContent:'center' }}>×</button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <button onClick={startSetup} disabled={!canStart}
+                            style={{ marginTop:'.5rem', padding:'1rem', borderRadius:'1rem', fontWeight:900,
+                                letterSpacing:'.15em', fontSize:'1.1rem', textTransform:'uppercase',
+                                background:canStart?'#7a73e6':'rgba(255,255,255,.04)',
+                                border:canStart?'1px solid rgba(129,140,248,.45)':'1px solid rgba(255,255,255,.05)',
+                                color:canStart?'#fff':'rgba(255,255,255,.2)',
+                                cursor:canStart?'pointer':'not-allowed',
+                                boxShadow:canStart?'0 6px 24px rgba(122,115,230,.45)':'none',
+                                transition:'all .25s' }}>
+                            ÇEKİLİŞE BAŞLA →
+                        </button>
+                    </div>
+                </div>
+            </Page>
+        );
+    }
+
+    /* ══════════════════════════════
+       EKRAN 2 — ÇEKİLİŞ
+    ══════════════════════════════ */
+    const btnBase = { borderRadius:'1rem', fontWeight:900, letterSpacing:'.12em',
+        fontSize:'clamp(.85rem,2vw,1.05rem)', cursor:'pointer', transition:'all .25s',
+        padding:'1rem 2rem' };
+
+    return (
+        <Page scanning={scanStatus==='scanning'}>
+            <div style={{ zIndex:20, width:'100%', maxWidth:'960px',
+                display:'flex', flexDirection:'column', alignItems:'center', gap:'1.2rem' }}>
+
+                {/* Etkinlik başlığı + ödül sırası */}
+                <div className="fu" style={{ textAlign:'center' }}>
+                    {eventTitle && (
+                        <h1 style={{ fontSize:'clamp(2rem,6vw,4rem)', fontWeight:900,
+                            letterSpacing:'-.02em', textShadow:'0 2px 20px rgba(0,0,0,.5)', marginBottom:'.2rem' }}>
+                            {eventTitle}
+                        </h1>
+                    )}
+                    {eventSub && (
+                        <div style={{ color:'rgba(255,255,255,.45)', fontSize:'.85rem', marginBottom:'.6rem' }}>
+                            📍 {eventSub}
+                        </div>
+                    )}
+                    <div style={{ display:'flex', gap:'.4rem', justifyContent:'center', flexWrap:'wrap' }}>
+                        {validPrizes.map((p,i) => (
+                            <div key={p.id} style={{ padding:'.25rem .8rem', borderRadius:'9999px',
+                                fontSize:'.75rem', fontWeight:700, letterSpacing:'.05em',
+                                background: i<currentPrizeIdx?'rgba(129,140,248,.12)': i===currentPrizeIdx?'#7a73e6':'rgba(255,255,255,.05)',
+                                border: i===currentPrizeIdx?'1px solid rgba(129,140,248,.5)':'1px solid rgba(255,255,255,.08)',
+                                color: i<currentPrizeIdx?'rgba(255,255,255,.35)': i===currentPrizeIdx?'#fff':'rgba(255,255,255,.3)',
+                                textDecoration: i<currentPrizeIdx?'line-through':'none' }}>
+                                {i<currentPrizeIdx?'✓ ':''}{p.name}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Ana kart */}
+                <div style={{ width:'100%', background:'rgba(13,8,32,.9)',
+                    border:'1px solid rgba(129,140,248,.22)', borderRadius:'2rem',
+                    padding:'clamp(2rem,5vw,3.5rem) clamp(1.5rem,6vw,4rem)',
+                    display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center',
+                    minHeight:'340px', boxShadow:'0 20px 60px rgba(0,0,0,.75)' }}>
+
+                    {/* idle */}
+                    {scanStatus === 'idle' && (
+                        <div className="fu" style={{ textAlign:'center' }}>
+                            <div style={{ color:'rgba(255,255,255,.35)', fontSize:'.78rem',
+                                letterSpacing:'.2em', textTransform:'uppercase', marginBottom:'.8rem' }}>
+                                Sıradaki Ödül
+                            </div>
+                            <div style={{ fontSize:'clamp(1.8rem,5vw,3.2rem)', fontWeight:900, color:'#fbbf24',
+                                textShadow:'0 0 20px rgba(251,191,36,.4)', marginBottom:'.4rem' }}>
+                                {currentPrizeName}
+                            </div>
+                            <div style={{ color:'rgba(255,255,255,.35)', fontSize:'.85rem' }}>
+                                {items.length} katılımcı arasından 1 kişi seçilecek
+                            </div>
+                        </div>
+                    )}
+
+                    {/* scanning */}
+                    {scanStatus === 'scanning' && (
+                        <div style={{ textAlign:'center', width:'100%' }}>
+                            <div style={{ color:'#fbbf24', fontSize:'clamp(1rem,2.5vw,1.4rem)',
+                                letterSpacing:'.3em', fontWeight:900, marginBottom:'.6rem',
+                                textTransform:'uppercase', textShadow:'0 0 14px #fbbf24' }}>
+                                {currentPrizeName}
+                            </div>
+                            <div className="sp" style={{ color:'rgba(255,255,255,.4)', fontSize:'.75rem',
+                                letterSpacing:'.3em', fontWeight:700, marginBottom:'.6rem', textTransform:'uppercase' }}>
+                                Taranıyor...
+                            </div>
+                            <div style={{ fontSize:'clamp(5rem,18vw,12rem)', fontWeight:900,
+                                lineHeight:1, color:'#fff', textShadow:'0 0 40px rgba(255,255,255,.45)' }}>
+                                {currentMind}
+                            </div>
+                            <div className="progress-bar"><div className="progress-fill" /></div>
+                        </div>
+                    )}
+
+                    {/* done */}
+                    {scanStatus === 'done' && (
+                        <div className="ir" style={{ textAlign:'center', width:'100%' }}>
+                            <div style={{ color:'#fbbf24', fontSize:'clamp(1.1rem,3vw,2rem)',
+                                letterSpacing:'.2em', fontWeight:900, marginBottom:'1rem',
+                                textTransform:'uppercase', textShadow:'0 0 22px #fbbf24' }}>
+                                {currentPrizeName}
+                            </div>
+                            <div className="bp" style={{ display:'inline-block',
+                                background:'rgba(129,140,248,.12)', border:'1px solid rgba(129,140,248,.4)',
+                                color:'#818cf8', padding:'.3rem 1.6rem', borderRadius:'9999px',
+                                fontWeight:700, letterSpacing:'.2em', fontSize:'.8rem', marginBottom:'1rem',
+                                textTransform:'uppercase', boxShadow:'0 0 18px rgba(129,140,248,.25)' }}>
+                                KAZANAN
+                            </div>
+                            <div className="wg" style={{ fontSize:'clamp(5rem,20vw,13rem)',
+                                fontWeight:900, lineHeight:1, color:'#fff' }}>
+                                {winner}
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                {/* ── BUTONLAR ── */}
+                <div style={{ display:'flex', gap:'.8rem', flexWrap:'wrap', justifyContent:'center' }}>
+
+                    {/* Çekilişi başlat */}
+                    {scanStatus !== 'done' && (
+                        <button onClick={startDraw} disabled={scanStatus==='scanning'}
+                            style={{ ...btnBase,
+                                background:scanStatus==='scanning'?'rgba(255,255,255,.04)':'#7a73e6',
+                                border:scanStatus==='scanning'?'1px solid rgba(255,255,255,.04)':'1px solid rgba(129,140,248,.45)',
+                                color:scanStatus==='scanning'?'rgba(255,255,255,.18)':'#fff',
+                                cursor:scanStatus==='scanning'?'not-allowed':'pointer',
+                                boxShadow:scanStatus==='scanning'?'none':'0 6px 24px rgba(122,115,230,.45)' }}>
+                            {scanStatus==='scanning' ? 'EŞLEŞTİRİLİYOR...' : 'ÇEKİLİŞİ BAŞLAT'}
+                        </button>
+                    )}
+
+                    {/* Kazanan çıktıktan sonra: Tekrar Çevir */}
+                    {scanStatus === 'done' && (
+                        <button onClick={redraw}
+                            style={{ ...btnBase,
+                                background:'rgba(255,255,255,.06)',
+                                border:'1px solid rgba(255,255,255,.2)',
+                                color:'rgba(255,255,255,.7)',
+                                boxShadow:'none' }}>
+                            🔄 TEKRAR ÇEVİR
+                        </button>
+                    )}
+
+                    {/* Sonraki ödül */}
+                    {scanStatus === 'done' && !isLastPrize && (
+                        <button onClick={nextPrize}
+                            style={{ ...btnBase,
+                                background:'rgba(251,191,36,.12)', border:'1px solid rgba(251,191,36,.4)',
+                                color:'#fbbf24', boxShadow:'0 6px 24px rgba(251,191,36,.2)' }}>
+                            SONRAKI ÖDÜL →
+                        </button>
+                    )}
+
+                    {/* Yeniden başlat (son ödülden sonra) */}
+                    {scanStatus === 'done' && isLastPrize && (
+                        <button onClick={nextPrize}
+                            style={{ ...btnBase,
+                                background:'linear-gradient(135deg,#7a73e6,#fbbf24)',
+                                border:'none', color:'#fff',
+                                boxShadow:'0 6px 24px rgba(122,115,230,.4)' }}>
+                            🔄 YENİDEN BAŞLAT
+                        </button>
+                    )}
+
+                    {/* Ayarlara dön */}
+                    <button onClick={() => { setScreen('setup'); setScanStatus('idle'); setWinner(null); }}
+                        style={{ ...btnBase, padding:'.9rem 1.5rem',
+                            background:'rgba(255,255,255,.04)', border:'1px solid rgba(255,255,255,.1)',
+                            color:'rgba(255,255,255,.4)', fontWeight:600 }}>
+                        ← AYARLARA DÖN
+                    </button>
+                </div>
+            </div>
+        </Page>
+    );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
